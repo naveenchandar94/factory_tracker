@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}Create Work Order{% endblock %}
+
+{% block content %}
+<section class="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
+  <h1 class="text-2xl font-semibold">Create Work Order</h1>
+  <p class="text-slate-600 mt-1">Add a new WO record (append-only).</p>
+
+  {% if form_error %}
+  <div class="mt-4 rounded-md border border-red-300 bg-red-50 p-3 text-red-700">{{ form_error }}</div>
+  {% endif %}
+
+  <form method="post" action="/work-orders/new" class="mt-6 space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-slate-700">WO Number</label>
+      <select id="wo-number-select" name="wo_id" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg">
+        <option value="">Select WO Number</option>
+        {% for item in wo_plan_options %}
+        <option value="{{ item.wo_id }}" {% if values.wo_id == item.wo_id %}selected{% endif %}>{{ item.wo_id }} - {{ item.product }}</option>
+        {% endfor %}
+      </select>
+      {% for err in errors.get('wo_id', []) %}<p class="mt-1 text-sm text-red-600">{{ err }}</p>{% endfor %}
+    </div>
+
+    <div class="rounded-md border border-slate-200 p-4">
+      <h2 class="text-sm font-medium text-slate-700">Or add a new WO Number</h2>
+      <p class="mt-1 text-sm text-slate-500">Use this only when the WO Number is not available in the dropdown.</p>
+      <div class="mt-3 grid gap-4 md:grid-cols-2">
+        <div>
+          <label class="block text-sm font-medium text-slate-700">New WO Number</label>
+          <input id="new-wo-id-input" type="text" name="new_wo_id" value="{{ values.new_wo_id }}" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg" placeholder="Enter new WO Number" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700">Product</label>
+          <input id="new-wo-product-input" type="text" name="product" value="{{ values.product }}" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg" placeholder="Required for new WO Number" />
+          {% for err in errors.get('product', []) %}<p class="mt-1 text-sm text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-md border border-slate-200 p-3">
+      <h2 class="text-sm font-medium text-slate-700">Planned Activities</h2>
+      <ul id="wo-activities-list" class="mt-2 space-y-1 text-sm text-slate-700"></ul>
+      <p id="wo-activities-empty" class="mt-2 text-sm text-slate-500">Select a WO Number to view activities.</p>
+      <div id="wo-description-wrap" class="hidden mt-3">
+        <label class="block text-sm font-medium text-slate-700">Description</label>
+        <textarea
+          id="wo-description-input"
+          name="process_stations"
+          rows="3"
+          class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg"
+          placeholder="Enter description for the new work order"
+        >{{ values.process_stations }}</textarea>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700">Planned Qty</label>
+        <input type="number" min="1" name="planned_qty" value="{{ values.planned_qty }}" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg" required />
+        {% for err in errors.get('planned_qty', []) %}<p class="mt-1 text-sm text-red-600">{{ err }}</p>{% endfor %}
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700">Status</label>
+        <select name="status" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg">
+          {% for s in status_options %}
+          <option value="{{ s }}" {% if values.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700">Release Time</label>
+        <input id="release-time-input" type="datetime-local" name="release_time" value="{{ values.release_time }}" min="0001-01-01T00:00" max="9999-12-31T23:59" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg" />
+        {% for err in errors.get('release_time', []) %}<p class="mt-1 text-sm text-red-600">{{ err }}</p>{% endfor %}
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700">Due Time</label>
+        <input id="due-time-input" type="datetime-local" name="due_time" value="{{ values.due_time }}" min="0001-01-01T00:00" max="9999-12-31T23:59" class="mt-1 w-full rounded-md border-slate-300 p-3 text-lg" />
+        {% for err in errors.get('due_time', []) %}<p class="mt-1 text-sm text-red-600">{{ err }}</p>{% endfor %}
+      </div>
+    </div>
+
+    {% for err in errors.get('__all__', []) %}<p class="text-sm text-red-600">{{ err }}</p>{% endfor %}
+
+    <div class="flex gap-3">
+      <button type="submit" class="rounded-md bg-slate-900 text-white px-5 py-3 text-lg">Create WO</button>
+      <a href="/work-orders" class="rounded-md border border-slate-300 px-5 py-3">Cancel</a>
+    </div>
+  </form>
+</section>
+<script>
+  (function () {
+    const woSelect = document.getElementById("wo-number-select");
+    const newWoInput = document.getElementById("new-wo-id-input");
+    const releaseTimeInput = document.getElementById("release-time-input");
+    const dueTimeInput = document.getElementById("due-time-input");
+    const activitiesList = document.getElementById("wo-activities-list");
+    const emptyMessage = document.getElementById("wo-activities-empty");
+    const descriptionWrap = document.getElementById("wo-description-wrap");
+    const planSteps = {{ wo_plan_steps | tojson }};
+    if (!woSelect || !newWoInput || !releaseTimeInput || !dueTimeInput || !activitiesList || !emptyMessage || !descriptionWrap) return;
+
+    const clampDatetimeYear = (input) => {
+      const match = input.value.match(/^(\d{4})(\d+)(-\d{2}-\d{2}T\d{2}:\d{2}.*)$/);
+      if (match) {
+        input.value = `${match[1]}${match[3]}`;
+      }
+    };
+
+    const renderActivities = () => {
+      const woNumber = woSelect.value;
+      const manualWoNumber = newWoInput.value.trim();
+      const steps = planSteps[woNumber] || [];
+      activitiesList.innerHTML = "";
+
+      if (manualWoNumber) {
+        emptyMessage.classList.add("hidden");
+        descriptionWrap.classList.remove("hidden");
+        return;
+      }
+
+      descriptionWrap.classList.add("hidden");
+
+      if (!steps.length) {
+        emptyMessage.textContent = woNumber
+          ? "No activities defined for selected WO Number."
+          : "Select a WO Number to view activities.";
+        emptyMessage.classList.remove("hidden");
+        return;
+      }
+
+      for (const step of steps) {
+        const li = document.createElement("li");
+        const stepNo = step.step_no ? `${step.step_no}. ` : "";
+        const activityId = step.activity_id || "";
+        const activityName = step.activity_name || "";
+        li.textContent = `${stepNo}${activityId} - ${activityName}`;
+        activitiesList.appendChild(li);
+      }
+      emptyMessage.classList.add("hidden");
+    };
+
+    woSelect.addEventListener("change", renderActivities);
+    newWoInput.addEventListener("input", renderActivities);
+    releaseTimeInput.addEventListener("input", () => clampDatetimeYear(releaseTimeInput));
+    dueTimeInput.addEventListener("input", () => clampDatetimeYear(dueTimeInput));
+    renderActivities();
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}NAFFCO Fabrication Factory Tracker Dashboard{% endblock %}
+{% block main_class %}max-w-[95vw]{% endblock %}
+
+{% block content %}
+<section class="bg-white border border-slate-200 rounded-xl shadow-sm p-8">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex items-center gap-4">
+      <img
+        src="/assets/NAFFCO_Logo_(Transparent).png"
+        alt="NAFFCO Logo"
+        class="h-14 w-auto object-contain"
+      />
+      <div>
+        <h1 class="text-3xl font-semibold">NAFFCO Fabrication Factory Tracker</h1>
+        <p class="mt-1 text-slate-600">Factory dashboard overview for {{ today_date }}.</p>
+      </div>
+    </div>
+    <a href="/dashboard/stations?date={{ today_date }}" class="rounded-md bg-slate-900 px-4 py-3 text-sm font-medium text-white">Open Station Dashboard</a>
+  </div>
+
+  <div class="mt-8 grid gap-4 md:grid-cols-3 xl:grid-cols-5 text-sm">
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">Stations: <strong>{{ stations_count }}</strong></div>
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">Activities: <strong>{{ activities_count }}</strong></div>
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">Operators: <strong>{{ operators_count }}</strong></div>
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">Work Orders: <strong>{{ work_orders_count }}</strong></div>
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">Operation Logs: <strong>{{ logs_count }}</strong></div>
+  </div>
+</section>
+
+<section class="mt-6 bg-white border border-slate-200 rounded-xl shadow-sm p-8">
+  <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div>
+      <h2 class="text-2xl font-semibold">Dashboard</h2>
+      <p class="mt-1 text-slate-600">Switch between visual charts and the recent-log table.</p>
+    </div>
+    <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+      <button id="tab-charts-btn" type="button" class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white">Charts</button>
+      <button id="tab-table-btn" type="button" class="rounded-md px-4 py-2 text-sm font-medium text-slate-600">Table</button>
+    </div>
+  </div>
+
+  <div id="tab-charts" class="mt-8 space-y-8">
+    <div>
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-xl font-semibold">Top 3 Bottleneck Stations</h3>
+        <a href="/dashboard/bottlenecks?metric=processing&date={{ today_date }}" class="text-sm underline">View Full Ranking</a>
+      </div>
+      {% if top_bottlenecks %}
+      <div class="mt-4 grid gap-4 md:grid-cols-3">
+        {% for row in top_bottlenecks %}
+        <a href="/dashboard/stations/{{ row.station_id }}?date={{ today_date }}" class="rounded-xl border border-slate-200 p-4 transition hover:border-slate-400 hover:bg-slate-50">
+          <div class="text-xs uppercase tracking-wide text-slate-500">Rank {{ loop.index }}</div>
+          <div class="mt-2 text-lg font-medium">{{ row.station_id }} - {{ row.station_name }}</div>
+          <div class="mt-2 text-sm text-slate-600">Processing: {{ '%.2f'|format(row.total_reported_processing_minutes_today) }} min</div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="mt-3 text-slate-600">No bottleneck data yet for today.</p>
+      {% endif %}
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-3">
+      <div class="rounded-xl border border-slate-200 p-4">
+        <h3 class="text-sm font-medium">WO Status</h3>
+        <p id="wo-status-state" class="mt-1 text-xs text-slate-500">Loading...</p>
+        <canvas id="woStatusChart" class="mt-3"></canvas>
+      </div>
+      <div class="rounded-xl border border-slate-200 p-4 xl:col-span-2">
+        <h3 class="text-sm font-medium">Rejects vs Rework by Station</h3>
+        <p id="rejects-rework-state" class="mt-1 text-xs text-slate-500">Loading...</p>
+        <canvas id="rejectsReworkChart" class="mt-3"></canvas>
+      </div>
+      <div class="rounded-xl border border-slate-200 p-4 xl:col-span-3">
+        <h3 class="text-sm font-medium">Processing Minutes by Station</h3>
+        <p id="bottlenecks-state" class="mt-1 text-xs text-slate-500">Loading...</p>
+        <canvas id="bottlenecksChart" class="mt-3"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-table" class="mt-8 hidden">
+    <div class="flex items-center justify-between gap-3">
+      <h3 class="text-xl font-semibold">Recent Logs</h3>
+      <span class="text-sm text-slate-500">Latest 10 entries</span>
+    </div>
+    {% if recent_logs %}
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-sm border-collapse">
+        <thead>
+          <tr class="border-b border-slate-200 text-left">
+            <th class="py-3 pr-4">Created</th>
+            <th class="py-3 pr-4">Station</th>
+            <th class="py-3 pr-4">WO</th>
+            <th class="py-3 pr-4">Activity</th>
+            <th class="py-3 pr-4">Operator</th>
+            <th class="py-3 pr-4">Qty G/R/Rj</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in recent_logs %}
+          <tr class="border-b border-slate-100">
+            <td class="py-3 pr-4">{{ log.timestamp_created }}</td>
+            <td class="py-3 pr-4">{{ log.station_id }}</td>
+            <td class="py-3 pr-4">{{ log.wo_id }}</td>
+            <td class="py-3 pr-4">{{ log.activity_id }}</td>
+            <td class="py-3 pr-4">{{ log.operator_id }}</td>
+            <td class="py-3 pr-4">{{ log.qty_good }}/{{ log.qty_rework }}/{{ log.qty_reject }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="mt-3 text-slate-600">No logs yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  (function () {
+    const chartsTab = document.getElementById("tab-charts");
+    const tableTab = document.getElementById("tab-table");
+    const chartsBtn = document.getElementById("tab-charts-btn");
+    const tableBtn = document.getElementById("tab-table-btn");
+    const dateValue = "{{ today_date }}";
+
+    const setActiveTab = (tabName) => {
+      const showCharts = tabName === "charts";
+      chartsTab.classList.toggle("hidden", !showCharts);
+      tableTab.classList.toggle("hidden", showCharts);
+      chartsBtn.className = showCharts
+        ? "rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+        : "rounded-md px-4 py-2 text-sm font-medium text-slate-600";
+      tableBtn.className = showCharts
+        ? "rounded-md px-4 py-2 text-sm font-medium text-slate-600"
+        : "rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white";
+    };
+
+    const setState = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    const fetchJson = async (url, stateId) => {
+      try {
+        const res = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!res.ok) throw new Error("bad status");
+        setState(stateId, "");
+        return await res.json();
+      } catch (_err) {
+        setState(stateId, "Chart unavailable");
+        return null;
+      }
+    };
+
+    const initCharts = async () => {
+      const q = dateValue ? `?date=${encodeURIComponent(dateValue)}` : "";
+
+      const woData = await fetchJson(`/api/charts/wo-status${q}`, "wo-status-state");
+      if (woData) {
+        new Chart(document.getElementById("woStatusChart"), {
+          type: "doughnut",
+          data: {
+            labels: woData.labels,
+            datasets: [{ data: woData.values }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+
+      const rrData = await fetchJson(`/api/charts/rejects-rework${q}`, "rejects-rework-state");
+      if (rrData) {
+        new Chart(document.getElementById("rejectsReworkChart"), {
+          type: "bar",
+          data: {
+            labels: rrData.labels,
+            datasets: [
+              { label: "Rejects", data: rrData.rejects },
+              { label: "Rework", data: rrData.rework },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { stacked: true }, y: { stacked: true } },
+          },
+        });
+      }
+
+      const bData = await fetchJson(`/api/charts/bottlenecks${q}`, "bottlenecks-state");
+      if (bData) {
+        new Chart(document.getElementById("bottlenecksChart"), {
+          type: "bar",
+          data: {
+            labels: bData.labels,
+            datasets: [{ label: "Processing Minutes", data: bData.processing_minutes }],
+          },
+          options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+          },
+        });
+      }
+    };
+
+    chartsBtn?.addEventListener("click", () => setActiveTab("charts"));
+    tableBtn?.addEventListener("click", () => setActiveTab("table"));
+
+    setActiveTab("charts");
+    initCharts();
+  })();
+</script>
+<style>
+  #woStatusChart {
+    height: 320px !important;
+  }
+
+  #rejectsReworkChart,
+  #bottlenecksChart {
+    height: 360px !important;
+  }
+</style>
+{% endblock %}

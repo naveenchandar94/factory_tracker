@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+
+{% block title %}Employee Work Tracking{% endblock %}
+{% block main_class %}max-w-[95vw]{% endblock %}
+
+{% block content %}
+<section class="bg-white border border-slate-200 rounded-xl shadow-sm p-6">
+  <div class="flex items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">Employee Work Tracking</h1>
+      <p class="text-slate-600 mt-1">Tracking by operator, with quantity and processing summary for a selected date range.</p>
+    </div>
+    <a href="{{ export_url }}" class="rounded-md bg-slate-900 px-4 py-2 text-white">Export CSV</a>
+  </div>
+
+  <form method="get" action="/tracking/employees" class="mt-5 grid md:grid-cols-4 gap-3 items-end">
+    <label class="block">
+      <span class="text-sm text-slate-700">From</span>
+      <input type="date" name="from_date" value="{{ from_date }}" class="mt-1 w-full rounded-md border-slate-300 p-2" />
+    </label>
+    <label class="block">
+      <span class="text-sm text-slate-700">To</span>
+      <input type="date" name="to_date" value="{{ to_date }}" class="mt-1 w-full rounded-md border-slate-300 p-2" />
+    </label>
+    <label class="block">
+      <span class="text-sm text-slate-700">Operator</span>
+      <select name="operator_id" class="mt-1 w-full rounded-md border-slate-300 p-2">
+        <option value="">All operators</option>
+        {% for operator in operators %}
+        <option value="{{ operator.operator_id }}" {% if selected_operator_id == operator.operator_id %}selected{% endif %}>
+          {{ operator.operator_id }} - {{ operator.operator_name }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="rounded-md border border-slate-300 p-2">Apply</button>
+  </form>
+
+  <div class="mt-5 grid md:grid-cols-4 gap-3">
+    <div class="rounded-lg border border-slate-200 p-3">Logs: <strong>{{ totals.logs_count }}</strong></div>
+    <div class="rounded-lg border border-slate-200 p-3">Good: <strong>{{ totals.qty_good }}</strong></div>
+    <div class="rounded-lg border border-slate-200 p-3">Rework: <strong>{{ totals.qty_rework }}</strong></div>
+    <div class="rounded-lg border border-slate-200 p-3">Reject: <strong>{{ totals.qty_reject }}</strong></div>
+  </div>
+
+  <div class="mt-6 overflow-x-auto">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold">Employee Summary</h2>
+      <div class="flex items-center gap-2">
+        <a
+          href="/tracking/employees?from_date={{ from_date }}&to_date={{ to_date }}&operator_id={{ selected_operator_id }}&page={{ recent_logs_page }}"
+          class="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        >Clear Filters</a>
+      </div>
+      <form method="get" action="/tracking/employees" id="summary-filter-form">
+        <input type="hidden" name="from_date" value="{{ from_date }}" />
+        <input type="hidden" name="to_date" value="{{ to_date }}" />
+        <input type="hidden" name="operator_id" value="{{ selected_operator_id }}" />
+        <input type="hidden" name="page" value="{{ recent_logs_page }}" />
+        <input type="hidden" name="summary_operator" value="{{ summary_filters.operator }}" />
+        <input type="hidden" name="summary_logs_from" value="{{ summary_filters.logs_from }}" />
+        <input type="hidden" name="summary_logs_to" value="{{ summary_filters.logs_to }}" />
+        <input type="hidden" name="summary_wo_from" value="{{ summary_filters.wo_from }}" />
+        <input type="hidden" name="summary_wo_to" value="{{ summary_filters.wo_to }}" />
+        <input type="hidden" name="summary_stations_from" value="{{ summary_filters.stations_from }}" />
+        <input type="hidden" name="summary_stations_to" value="{{ summary_filters.stations_to }}" />
+        <input type="hidden" name="summary_good_from" value="{{ summary_filters.good_from }}" />
+        <input type="hidden" name="summary_good_to" value="{{ summary_filters.good_to }}" />
+        <input type="hidden" name="summary_rework_from" value="{{ summary_filters.rework_from }}" />
+        <input type="hidden" name="summary_rework_to" value="{{ summary_filters.rework_to }}" />
+        <input type="hidden" name="summary_reject_from" value="{{ summary_filters.reject_from }}" />
+        <input type="hidden" name="summary_reject_to" value="{{ summary_filters.reject_to }}" />
+        <input type="hidden" name="summary_processing_from" value="{{ summary_filters.processing_from }}" />
+        <input type="hidden" name="summary_processing_to" value="{{ summary_filters.processing_to }}" />
+        <input type="hidden" name="summary_sort" value="{{ summary_sort_key }}" />
+        <input type="hidden" name="summary_sort_dir" value="{{ summary_sort_dir }}" />
+      </form>
+    </div>
+    <table class="w-full text-sm border-collapse mt-3">
+      <thead>
+        <tr class="border-b border-slate-200 text-left">
+          <th class="py-2">
+            <div class="relative inline-flex items-center gap-1">
+              <span>Operator</span>
+              <button type="button" data-summary-filter-button="summary_operator" class="rounded border px-1 text-xs {% if summary_filters.operator %}border-slate-900 bg-slate-900 text-white{% else %}border-slate-300 text-slate-600{% endif %}">v</button>
+              <div data-summary-filter-panel="summary_operator" class="hidden absolute left-0 top-full z-20 mt-2 w-56 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+                <label class="block text-xs font-medium text-slate-600">Filter Operator</label>
+                <input data-summary-filter-input="summary_operator" value="{{ summary_filters.operator }}" class="mt-2 w-full rounded-md border-slate-300 p-2 text-sm" placeholder="Contains..." />
+                <div class="mt-3 flex gap-2">
+                  <button type="button" data-summary-filter-apply="summary_operator" class="rounded-md border border-slate-300 px-3 py-1">Apply</button>
+                  <button type="button" data-summary-filter-clear="summary_operator" class="rounded-md border border-slate-300 px-3 py-1">Clear</button>
+                </div>
+              </div>
+            </div>
+          </th>
+          {% set numeric_headers = [
+            ("Logs", "summary_logs", "logs", summary_filters.logs_from, summary_filters.logs_to),
+            ("WO Count", "summary_wo", "wo_count", summary_filters.wo_from, summary_filters.wo_to),
+            ("Stations", "summary_stations", "stations", summary_filters.stations_from, summary_filters.stations_to),
+            ("Good", "summary_good", "good", summary_filters.good_from, summary_filters.good_to),
+            ("Rework", "summary_rework", "rework", summary_filters.rework_from, summary_filters.rework_to),
+            ("Reject", "summary_reject", "reject", summary_filters.reject_from, summary_filters.reject_to),
+            ("Processing Min", "summary_processing", "processing", summary_filters.processing_from, summary_filters.processing_to),
+          ] %}
+          {% for label, filter_key, sort_key, from_value, to_value in numeric_headers %}
+          <th class="py-2">
+            <div class="relative inline-flex items-center gap-1">
+              <span>{{ label }}</span>
+              <button type="button" data-summary-sort-button="{{ sort_key }}" class="rounded border px-1 text-xs {% if summary_sort_key == sort_key %}border-slate-900 bg-slate-900 text-white{% else %}border-slate-300 text-slate-600{% endif %}">
+                {% if summary_sort_key == sort_key and summary_sort_dir == 'asc' %}^
+                {% elif summary_sort_key == sort_key and summary_sort_dir == 'desc' %}v
+                {% else %}s{% endif %}
+              </button>
+              <button type="button" data-summary-filter-button="{{ filter_key }}" class="rounded border px-1 text-xs {% if from_value or to_value %}border-slate-900 bg-slate-900 text-white{% else %}border-slate-300 text-slate-600{% endif %}">v</button>
+              <div data-summary-filter-panel="{{ filter_key }}" class="hidden absolute left-0 top-full z-20 mt-2 w-56 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+                <label class="block text-xs font-medium text-slate-600">Filter {{ label }}</label>
+                <div class="mt-2 grid gap-2">
+                  <input data-summary-filter-from="{{ filter_key }}" value="{{ from_value }}" class="w-full rounded-md border-slate-300 p-2 text-sm" placeholder="From" />
+                  <input data-summary-filter-to="{{ filter_key }}" value="{{ to_value }}" class="w-full rounded-md border-slate-300 p-2 text-sm" placeholder="To" />
+                </div>
+                <div class="mt-3 flex gap-2">
+                  <button type="button" data-summary-filter-apply="{{ filter_key }}" class="rounded-md border border-slate-300 px-3 py-1">Apply</button>
+                  <button type="button" data-summary-filter-clear="{{ filter_key }}" class="rounded-md border border-slate-300 px-3 py-1">Clear</button>
+                </div>
+              </div>
+            </div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% if rows %}
+          {% for row in rows %}
+          <tr class="border-b border-slate-100">
+            <td class="py-2">{{ row.operator_id }} - {{ row.operator_name }}</td>
+            <td class="py-2">{{ row.logs_count }}</td>
+            <td class="py-2">{{ row.wo_count }}</td>
+            <td class="py-2">{{ row.station_count }}</td>
+            <td class="py-2">{{ row.qty_good }}</td>
+            <td class="py-2">{{ row.qty_rework }}</td>
+            <td class="py-2">{{ row.qty_reject }}</td>
+            <td class="py-2">{{ '%.2f'|format(row.processing_minutes) }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="8" class="py-4 text-slate-500">No employee logs found for selected filters.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mt-8 overflow-x-auto">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold">Logs</h2>
+      <p class="text-sm text-slate-600">
+        Showing page {{ recent_logs_page }} of {{ recent_logs_total_pages }}.
+        Total logs: {{ recent_logs_total_count }}
+      </p>
+    </div>
+    <table class="w-full text-sm border-collapse mt-3">
+      <thead>
+        <tr class="border-b border-slate-200 text-left">
+          <th class="py-2">Created</th>
+          <th class="py-2">Operator</th>
+          <th class="py-2">WO</th>
+          <th class="py-2">Station</th>
+          <th class="py-2">Activity</th>
+          <th class="py-2">Good</th>
+          <th class="py-2">Rework</th>
+          <th class="py-2">Reject</th>
+          <th class="py-2">Processing Min</th>
+          <th class="py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if recent_logs %}
+          {% for log in recent_logs %}
+          <tr class="border-b border-slate-100">
+            <td class="py-2">{{ log.timestamp_created_display }}</td>
+            <td class="py-2">{{ log.operator_id }} - {{ log.operator_name }}</td>
+            <td class="py-2 whitespace-nowrap">
+              {% if log.wo_id %}
+              <a class="underline" href="/work-orders/{{ log.wo_id }}">{{ log.wo_id }}</a>
+              {% else %}
+              N/A
+              {% endif %}
+            </td>
+            <td class="py-2">{{ log.station_id }} - {{ log.station_name }}</td>
+            <td class="py-2">{{ log.activity_id }}</td>
+            <td class="py-2">{{ log.qty_good }}</td>
+            <td class="py-2">{{ log.qty_rework }}</td>
+            <td class="py-2">{{ log.qty_reject }}</td>
+            <td class="py-2">{{ '%.2f'|format(log.processing_minutes) }}</td>
+            <td class="py-2">
+              <div class="flex flex-wrap gap-2">
+                <a href="/logs/{{ log.log_id }}/edit?next={{ next_url_param }}" class="rounded border border-slate-300 px-2 py-1 text-xs">Edit</a>
+                <form method="post" action="/logs/{{ log.log_id }}/delete" onsubmit="return confirm('Delete this log?');">
+                  <input type="hidden" name="next_url" value="{{ next_url }}" />
+                  <button type="submit" class="rounded border border-red-300 px-2 py-1 text-xs text-red-700">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="10" class="py-4 text-slate-500">No logs available.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+
+    {% if recent_logs_total_pages > 1 %}
+    <div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+      {% if recent_logs_page > 1 %}
+      <a href="/tracking/employees?{{ pagination_query }}&page={{ recent_logs_page - 1 }}" class="rounded-md border border-slate-300 px-3 py-1">Prev</a>
+      {% else %}
+      <span class="rounded-md border border-slate-200 px-3 py-1 text-slate-400">Prev</span>
+      {% endif %}
+
+      {% for page_number in range(1, recent_logs_total_pages + 1) %}
+      {% if page_number == recent_logs_page %}
+      <span class="rounded-md border border-slate-900 bg-slate-900 px-3 py-1 text-white">{{ page_number }}</span>
+      {% else %}
+      <a href="/tracking/employees?{{ pagination_query }}&page={{ page_number }}" class="rounded-md border border-slate-300 px-3 py-1">{{ page_number }}</a>
+      {% endif %}
+      {% endfor %}
+
+      {% if recent_logs_page < recent_logs_total_pages %}
+      <a href="/tracking/employees?{{ pagination_query }}&page={{ recent_logs_page + 1 }}" class="rounded-md border border-slate-300 px-3 py-1">Next</a>
+      {% else %}
+      <span class="rounded-md border border-slate-200 px-3 py-1 text-slate-400">Next</span>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+<script>
+  (function () {
+    const form = document.getElementById("summary-filter-form");
+    if (!form) return;
+
+    const panels = Array.from(document.querySelectorAll("[data-summary-filter-panel]"));
+    const closePanels = () => {
+      for (const panel of panels) panel.classList.add("hidden");
+    };
+
+    for (const button of document.querySelectorAll("[data-summary-filter-button]")) {
+      const key = button.getAttribute("data-summary-filter-button");
+      const panel = document.querySelector(`[data-summary-filter-panel="${key}"]`);
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const hidden = panel.classList.contains("hidden");
+        closePanels();
+        if (hidden) {
+          panel.classList.remove("hidden");
+          panel.querySelector("input")?.focus();
+        }
+      });
+    }
+
+    const textFilterMap = {
+      summary_operator: "summary_operator",
+    };
+
+    for (const [panelKey, inputName] of Object.entries(textFilterMap)) {
+      const panel = document.querySelector(`[data-summary-filter-panel="${panelKey}"]`);
+      const textInput = panel?.querySelector(`[data-summary-filter-input="${panelKey}"]`);
+      panel?.querySelector(`[data-summary-filter-apply="${panelKey}"]`)?.addEventListener("click", () => {
+        form.querySelector(`input[name="${inputName}"]`).value = textInput.value;
+        form.submit();
+      });
+      panel?.querySelector(`[data-summary-filter-clear="${panelKey}"]`)?.addEventListener("click", () => {
+        form.querySelector(`input[name="${inputName}"]`).value = "";
+        form.submit();
+      });
+    }
+
+    const numericFilterMap = {
+      summary_logs: ["summary_logs_from", "summary_logs_to"],
+      summary_wo: ["summary_wo_from", "summary_wo_to"],
+      summary_stations: ["summary_stations_from", "summary_stations_to"],
+      summary_good: ["summary_good_from", "summary_good_to"],
+      summary_rework: ["summary_rework_from", "summary_rework_to"],
+      summary_reject: ["summary_reject_from", "summary_reject_to"],
+      summary_processing: ["summary_processing_from", "summary_processing_to"],
+    };
+
+    for (const [panelKey, [fromName, toName]] of Object.entries(numericFilterMap)) {
+      const panel = document.querySelector(`[data-summary-filter-panel="${panelKey}"]`);
+      const fromInput = panel?.querySelector(`[data-summary-filter-from="${panelKey}"]`);
+      const toInput = panel?.querySelector(`[data-summary-filter-to="${panelKey}"]`);
+      panel?.querySelector(`[data-summary-filter-apply="${panelKey}"]`)?.addEventListener("click", () => {
+        form.querySelector(`input[name="${fromName}"]`).value = fromInput.value;
+        form.querySelector(`input[name="${toName}"]`).value = toInput.value;
+        form.submit();
+      });
+      panel?.querySelector(`[data-summary-filter-clear="${panelKey}"]`)?.addEventListener("click", () => {
+        form.querySelector(`input[name="${fromName}"]`).value = "";
+        form.querySelector(`input[name="${toName}"]`).value = "";
+        form.submit();
+      });
+    }
+
+    for (const button of document.querySelectorAll("[data-summary-sort-button]")) {
+      button.addEventListener("click", () => {
+        const sortKey = button.getAttribute("data-summary-sort-button");
+        const sortInput = form.querySelector('input[name="summary_sort"]');
+        const dirInput = form.querySelector('input[name="summary_sort_dir"]');
+        const currentKey = sortInput.value;
+        const currentDir = dirInput.value;
+        sortInput.value = sortKey;
+        dirInput.value = currentKey === sortKey && currentDir === "desc" ? "asc" : "desc";
+        form.submit();
+      });
+    }
+
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-summary-filter-panel]") && !event.target.closest("[data-summary-filter-button]")) {
+        closePanels();
+      }
+    });
+  })();
+</script>
+{% endblock %}
